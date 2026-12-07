@@ -12,3 +12,9 @@
 # Capturas de pruebas manuales en el emulador
 /screenshots/
 build-log.txt
+
+# Firebase
+firebase/*.log
+firebase/.firebase/
+# Configuración del proyecto Firebase (no se publica; ver README para descargarla)
+app/google-services.json

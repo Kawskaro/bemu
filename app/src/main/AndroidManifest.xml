@@ -7,7 +7,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Theme.BoletaJusta">
+        android:theme="@style/Theme.Bemu">
 
         <activity
             android:name=".MainActivity"
