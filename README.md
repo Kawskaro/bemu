@@ -81,6 +81,23 @@ Usa un proyecto de prueba `demo-bemu` que no toca la nube. `adb reverse` evita q
 
 Límites conocidos: la protección de meses cerrados se aplica en la app, no en las reglas del servidor; si dos personas editan el mismo gasto a la vez, gana el último cambio.
 
+### Clave de API restringida
+
+En Google Cloud → APIs y servicios → Credenciales, la **Android key** solo funciona:
+
+- desde apps Android con el paquete `cl.bemu` y una huella SHA-1 autorizada, y
+- con 4 APIs: Cloud Firestore, Identity Toolkit, Token Service y Firebase Installations.
+
+La **Browser key** es la que usa la página web de los enlaces; no tiene restricción de app.
+
+**Antes de publicar en Google Play**, agrega a la Android key la SHA-1 de la firma de publicación (y la de "Firma de apps de Google Play", si la usas). Si no, la versión publicada no podrá conectarse a Firebase. La SHA-1 de una firma se obtiene con:
+
+```powershell
+keytool -J-Duser.language=en -list -v -keystore <archivo.jks> -alias <alias>
+```
+
+(`-J-Duser.language=en` evita un error de `keytool` cuando Windows está en español.)
+
 ## Qué cubre de la especificación
 
 | Requisito | Estado |
