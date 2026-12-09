@@ -77,11 +77,13 @@ object SplitCalculator {
             r.lines.forEach { line ->
                 val matchesWholeLine = abs(line.net - d) <= 1
                 // Caso típico de OCR: se leyó un cero extra ($8.500 → $85.000): sobra 9/10 de la línea.
-                val extraZero = diff > 0 && line.gross >= 1000 &&
-                    abs(line.gross * 9 / 10 - d) <= maxOf(10L, line.gross / 100)
+                // Un cero de más deja una diferencia de exactamente 9/10 de la línea (±1 por redondeo);
+                // un margen mayor marcaba líneas correctas por coincidencia.
+                val extraZero = diff > 0 && line.gross >= 1000 && line.gross % 10 == 0L &&
+                    abs(line.gross * 9 / 10 - d) <= 1
                 // Falta un cero: la línea quedó en 1/10 de lo impreso.
                 val missingZero = diff < 0 && line.gross > 0 &&
-                    abs(line.gross * 9 - d) <= maxOf(10L, line.gross / 10)
+                    abs(line.gross * 9 - d) <= 9
                 if (matchesWholeLine || extraZero || missingZero) suspicious += line.id
             }
             suspicious += low
@@ -247,6 +249,8 @@ object SplitCalculator {
         return out
     }
 
+    /** Cantidades con coma decimal, como se escriben en Chile: 0,85 · 0,532 · 2. Hasta 3 decimales (gramos). */
     fun fmtWeight(w: Double): String =
-        if (w == Math.floor(w)) w.toLong().toString() else String.format(java.util.Locale.US, "%.2f", w).trimEnd('0').trimEnd('.')
+        if (w == Math.floor(w)) w.toLong().toString()
+        else String.format(java.util.Locale.US, "%.3f", w).trimEnd('0').trimEnd('.').replace('.', ',')
 }

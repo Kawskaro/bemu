@@ -1,4 +1,6 @@
-﻿plugins {
+import java.util.Properties
+
+plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
@@ -14,6 +16,17 @@ if (hasFirebaseConfig) {
 // Para probar contra el emulador local de Firebase, sin cuenta ni proyecto:
 //   .\gradlew.bat installDebug '-PfirebaseEmulator=127.0.0.1'   (con adb reverse; ver README)
 val firebaseEmulatorHost = (findProperty("firebaseEmulator") as String?) ?: ""
+
+// Firma de publicación (clave de subida a Google Play). Los datos viven en keystore.properties,
+// en la raíz del proyecto, fuera de Git:
+//   storeFile=C:/Users/<usuario>/keys/bemu-upload.jks
+//   storePassword=...
+//   keyAlias=bemu-upload
+//   keyPassword=...
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
 
 android {
     namespace = "cl.bemu"
@@ -31,6 +44,17 @@ android {
         buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"\"")
     }
 
+    signingConfigs {
+        if (keystoreProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             buildConfigField("String", "FIREBASE_EMULATOR_HOST", "\"$firebaseEmulatorHost\"")
@@ -38,6 +62,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {

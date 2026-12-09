@@ -130,6 +130,16 @@ fun ReviewScreen(id: String, onBack: () -> Unit, onContinue: () -> Unit) {
                 }
             }
 
+            if (receipt.imagePath != null && receipt.lines.isEmpty()) {
+                item {
+                    Banner(
+                        "No encontramos productos en la foto. Prueba con buena luz, la boleta completa y sin arrugas, " +
+                            "o agrégalos con “+ Agregar línea”.",
+                        BannerKind.WARN,
+                    )
+                }
+            }
+
             items(receipt.lines, key = { it.id }) { line ->
                 LineEditor(
                     line = line,

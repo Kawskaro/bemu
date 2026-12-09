@@ -18,3 +18,11 @@ firebase/*.log
 firebase/.firebase/
 # Configuración del proyecto Firebase (no se publica; ver README para descargarla)
 app/google-services.json
+
+# Firma de publicacion: nunca al repositorio
+keystore.properties
+*.jks
+*.keystore
+
+# Paquetes generados para publicar
+/release/

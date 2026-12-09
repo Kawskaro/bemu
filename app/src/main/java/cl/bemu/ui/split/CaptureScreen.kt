@@ -77,7 +77,9 @@ fun CaptureScreen(
                 repo.upsertReceipt(receipt)
                 onReady(receipt.id)
             } catch (e: Exception) {
-                error = "No pudimos leer la imagen (${e.message ?: e.javaClass.simpleName}). Puedes intentar otra foto o ingresar las líneas a mano."
+                // El detalle técnico va al registro; al usuario, un mensaje que pueda entender.
+                android.util.Log.w("CaptureScreen", "No se pudo leer la imagen", e)
+                error = "No pudimos abrir esa imagen. Prueba con otra foto, elígela desde la galería o ingresa las líneas a mano."
             } finally {
                 busy = false
             }
