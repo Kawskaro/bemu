@@ -132,6 +132,38 @@ class SplitCalculatorTest {
         assertTrue(p.lines.first { it.description.contains("Pisco") }.lowConfidence)
     }
 
+    /** Boleta de supermercado: RUT en el encabezado, producto por peso con el total en la fila siguiente. */
+    @Test
+    fun parser_supermarketWithRutAndWeightLine_reconciles() {
+        val rows = listOf(
+            "SUPERMERCADO LA ESQUINA", "Av. Providencia 1234, Stgo", "RUT 76.123.456-7",
+            "BOLETA ELECTRONICA N 0012345", "Fecha: 05/12/2026 Hora: 19:42",
+            "----------------------------------",
+            "PAN MARRAQUETA  1.290", "LECHE ENTERA 1L", "2 x 1.090  2.180", "QUESO GAUDA 250G  3.490",
+            "DCTO QUESO  -500", "TOMATE 0,850 kg x 1.990", "1.692", "CERVEZA LATA 470CC", "6 x 990  5.940",
+            "DETERGENTE 3L  7.990", "----------------------------------",
+            "SUBTOTAL  22.082", "TOTAL  22.082", "TARJETA DEBITO  22.082", "IVA INCLUIDO  3.526",
+            "GRACIAS POR SU COMPRA",
+        ).map { OcrRow(it) }
+        val p = ReceiptParser.parse(rows)
+
+        assertEquals("SUPERMERCADO LA ESQUINA", p.merchant)
+        assertEquals("2026-12-05", p.date)
+        assertTrue("el RUT no es un descuento: ${p.charges}", p.charges.none { it.type == ChargeType.DISCOUNT })
+        assertEquals(listOf("PAN MARRAQUETA", "LECHE ENTERA 1L", "QUESO GAUDA 250G", "TOMATE", "CERVEZA LATA 470CC", "DETERGENTE 3L"),
+            p.lines.map { it.description })
+        val tomate = p.lines.first { it.description == "TOMATE" }
+        assertEquals(0.85, tomate.quantity, 0.0001)
+        assertEquals(1_990L, tomate.unitPrice)
+        assertEquals(1_692L, tomate.gross)
+        assertEquals(500L, p.lines.first { it.description.startsWith("QUESO") }.discount)
+
+        val r = Receipt(lines = p.lines, charges = p.charges, printedSubtotal = p.subtotal, printedTotal = p.total)
+        val rec = SplitCalculator.reconcile(r)
+        assertTrue(rec.message, rec.ok)
+        assertTrue("sin falsas alarmas", rec.suspiciousLineIds.isEmpty())
+    }
+
     @Test
     fun equalChargeMethod_onlyAmongConsumers() {
         val r = Receipt(

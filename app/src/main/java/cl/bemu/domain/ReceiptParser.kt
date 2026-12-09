@@ -32,6 +32,19 @@ object ReceiptParser {
     // 2 x 1.500 | 2 X $1.500 | 0,532 kg x $2.990 | 3 UN x 990
     private val qtyRegex = Regex("""^(\d+(?:[.,]\d{1,3})?)\s*(?:kg|kgs|un|u|und)?\s*[xX*]\s*\$?\s?(\d{1,3}(?:\.\d{3})+|\d+)""", RegexOption.IGNORE_CASE)
     private val dateRegex = Regex("""\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b""")
+    // RUT chileno: 76.123.456-7 | 12345678-K. Su dígito verificador no es un descuento.
+    private val rutRegex = Regex("""\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b""")
+    // Cantidad con precio unitario al final, sin el total de la línea: "TOMATE 0,850 kg x 1.990".
+    // El total viene en la fila siguiente ("1.692").
+    private val qtyWithoutTotal = Regex(
+        """^(.*?)\s*(\d+(?:[.,]\d{1,3})?)\s*(?:kg|kgs|g|un|u|und)?\s*[xX*]\s*\$?\s?(\d{1,3}(?:\.\d{3})+|\d+)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    // Palabras de encabezado o pie que nunca son productos ni descuentos.
+    private val headerWords = listOf(
+        "rut", "r.u.t", "boleta", "folio", "caja", "cajero", "giro", "direccion", "telefono", "sii",
+        "resolucion", "timbre", "verifique", "documento", "autorizacion",
+    )
 
     private val skipWords = listOf(
         "efectivo", "vuelto", "cambio", "tarjeta", "debito", "credito", "redcompra", "transbank", "visa",
@@ -51,6 +64,8 @@ object ReceiptParser {
         val lines = mutableListOf<ReceiptLine>()
         val charges = mutableListOf<Charge>()
         var pendingDescription: String? = null
+        // Línea con cantidad × precio cuyo total viene en la fila siguiente.
+        var pendingQty: Triple<String, Double, Long>? = null
 
         for (row in rows) {
             val raw = row.text.trim()
@@ -68,9 +83,49 @@ object ReceiptParser {
                 continue // Filas con fecha/hora no son productos.
             }
 
+            // Encabezados (RUT, folio, caja…): se descartan antes de buscar montos o descuentos.
+            if (rutRegex.containsMatchIn(raw) || headerWords.any { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(n) }) {
+                continue
+            }
+
             val amountMatch = trailingAmount.find(raw)
             val amount = amountMatch?.let { Money.parse(it.groupValues[1]) }
             val textPart = amountMatch?.let { raw.substring(0, it.range.first) }?.trim() ?: raw
+
+            // Fila solo con el total de una línea "cantidad × precio" anterior.
+            val pq = pendingQty
+            if (pq != null && amount != null && amount > 0 && textPart.none { it.isLetter() }) {
+                val (desc, qty, unit) = pq
+                val expected = (qty * unit).roundToLong()
+                val ok = abs(expected - amount) <= 1
+                lines += ReceiptLine(
+                    ocrText = raw,
+                    description = desc.ifBlank { "Producto" }.take(60),
+                    quantity = qty,
+                    unitPrice = if (ok) unit else (amount / qty).roundToLong(),
+                    lowConfidence = lowConf || !ok,
+                )
+                pendingQty = null
+                pendingDescription = null
+                continue
+            }
+            pendingQty = null
+
+            // "TOMATE 0,850 kg x 1.990" sin total al final: el total viene en la próxima fila.
+            if (amount != null && amount > 0) {
+                val m = qtyWithoutTotal.find(raw)
+                if (m != null && m.groupValues[1].any { it.isLetter() } &&
+                    (m.groupValues[2].contains(',') || m.groupValues[2].contains('.') || Regex("""(?i)\b(kg|kgs|g)\b""").containsMatchIn(raw))
+                ) {
+                    val qty = m.groupValues[2].replace(',', '.').toDoubleOrNull()
+                    val unit = Money.parse(m.groupValues[3])
+                    if (qty != null && qty > 0 && unit != null) {
+                        val desc = m.groupValues[1].trim().trimEnd('.', ':').trim()
+                        pendingQty = Triple(desc, qty, unit)
+                        continue
+                    }
+                }
+            }
 
             if (amount == null) {
                 // Sin monto: puede ser el comercio o la descripción de la línea siguiente.
